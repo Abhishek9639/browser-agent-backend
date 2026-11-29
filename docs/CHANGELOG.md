@@ -4,6 +4,11 @@ All notable changes to the backend. Format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### A viewer leaving mid-run is not an error - 2026-11-29
+
+- Fix the live stream logging "Exception in ASGI application" every time a viewer closed the tab or lost the network during a run. The handler's last act closes the socket; with the client already gone, that close raises `WebSocketDisconnect`, and only `RuntimeError` was suppressed, so the exception escaped the endpoint. In production that is one error per departing viewer, burying real ones.
+- Add a regression that drives the endpoint with a socket whose client has left.
+
 ### A replayed step shows what the live one did - 2026-11-29
 
 - A step replayed from the database (a reconnect, or a run opened again from history) now carries the agent's reasoning, its confidence, whether it used vision, the page it left behind and the viewport its bbox was measured in. Before, a replayed step had a screenshot but no reasoning, no URL and no viewport, and without the viewport the client could not place the outline box, so a run reopened later showed screenshots with nothing marked on them.
