@@ -154,7 +154,11 @@ async def stream(
                 settings=settings,
             )
 
-    with contextlib.suppress(RuntimeError):
+    # The client may already be gone (a closed tab, a dropped network), and
+    # closing a socket it left raises WebSocketDisconnect. That is the ordinary
+    # end of a viewer, not an error, and letting it escape logged one per
+    # viewer who left mid-run.
+    with contextlib.suppress(WebSocketDisconnect, RuntimeError):
         await websocket.close(code=status.WS_1000_NORMAL_CLOSURE)
 
 

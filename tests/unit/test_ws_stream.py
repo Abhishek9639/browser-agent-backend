@@ -348,3 +348,55 @@ def test_an_unknown_client_message_is_ignored() -> None:
         socket.send_json({"type": "ping"})
 
         assert socket.receive_json() == {"type": "pong"}
+
+
+# ------------------------------------------------- a client that already left
+
+
+class ClientGoneSocket:
+    """A socket whose client has left, the way uvicorn reports it.
+
+    Every receive and every close raises ``WebSocketDisconnect(1006)``: the
+    browser tab was closed, or the network dropped, while the run went on.
+    """
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    async def accept(self) -> None:
+        return None
+
+    async def send_json(self, payload: dict[str, Any]) -> None:
+        self.sent.append(payload)
+
+    async def receive_json(self) -> Any:
+        raise WebSocketDisconnect(code=1006)
+
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        raise WebSocketDisconnect(code=1006)
+
+
+async def test_a_client_that_left_mid_run_does_not_raise_on_the_way_out() -> None:
+    """Closing the tab during a run is ordinary, not an error.
+
+    The handler's last act is closing the socket. With the client already gone
+    that close raises, and the exception used to escape the endpoint, so every
+    viewer who left mid-run logged an "Exception in ASGI application".
+    """
+    service = StubStreamService(replay_of(StatusEvent(task_id=TASK, status=TaskStatus.ACTING)))
+    store = InMemoryTicketStore()
+    socket = ClientGoneSocket()
+
+    await stream_api.stream(
+        socket,  # type: ignore[arg-type]
+        TASK,
+        service,  # type: ignore[arg-type]
+        StubBus(Subscription(TASK, capacity=8)),  # type: ignore[arg-type]
+        store,
+        Settings(WS_HEARTBEAT_SECONDS=15),
+        ticket=store.issue(USER, TASK).value,
+        after_step=0,
+    )
+
+    # It replayed what it had before noticing the client was gone.
+    assert socket.sent[0]["type"] == "status"
