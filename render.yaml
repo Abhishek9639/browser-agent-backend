@@ -3,6 +3,10 @@
 # The frontend is deployed separately to Vercel (Next.js, not Docker/long-
 # running, so it does not belong in this Blueprint). See deploy/render/README.md.
 #
+# Builds the root Dockerfile's only stage directly (it was split into
+# api/skyfare stages on another branch at one point; main's Dockerfile is
+# API-only, so no dockerfilePath override or target workaround is needed here).
+#
 # One thing this file cannot set: APP_ENV=prod makes LLM_PROVIDER=mock a fatal
 # startup error on purpose (app/agent/llm/factory.py) — a mock LLM in prod
 # would accept tasks and report success while making no real decisions. Set
@@ -19,7 +23,7 @@ services:
   - type: web
     name: browser-agent-backend
     runtime: docker
-    dockerfilePath: ./deploy/render/Dockerfile
+    dockerfilePath: ./Dockerfile
     dockerContext: .
     plan: free
     healthCheckPath: /api/v1/health

@@ -3,8 +3,8 @@
 One-time setup, done from the Render dashboard (Blueprints are created by
 connecting a repo, not by CLI):
 
-1. Push `render.yaml` and `deploy/render/Dockerfile` to `main` (via PR, per
-   the repo's git workflow).
+1. Push `render.yaml` to `main` (via PR, per the repo's git workflow). It
+   builds the root `Dockerfile` directly.
 2. In Render: **New > Blueprint**, connect the `browser-agent-backend` GitHub
    repo, branch `main`. Render reads `render.yaml` and proposes the
    `browser-agent-db` Postgres instance and the `browser-agent-backend` web
