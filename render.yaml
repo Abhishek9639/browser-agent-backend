@@ -44,8 +44,15 @@ services:
       # this deployment does not even run). Real sites are added deliberately
       # here, knowing most retailers' ToS bar bots and some block automation
       # outright regardless of this list (spec section 10: no CAPTCHA bypass).
+      #
+      # host_is_allowed (app/agent/browser/driver.py) matches the exact
+      # hostname only, no subdomain/suffix matching by design (so
+      # "evil-localhost.test" can never pass for "localhost"). Both the bare
+      # domain and its real www/language subdomain are listed for that reason
+      # -- a site that redirects to an unlisted subdomain will still block
+      # until that exact host is added too.
       - key: AGENT_ALLOWED_DOMAINS
-        value: localhost,127.0.0.1,amazon.in,amazon.com,flipkart.com,ebay.com,walmart.com,bestbuy.com,target.com,croma.com,reliancedigital.in,google.com,wikipedia.org
+        value: localhost,127.0.0.1,amazon.in,www.amazon.in,amazon.com,www.amazon.com,flipkart.com,www.flipkart.com,ebay.com,www.ebay.com,walmart.com,www.walmart.com,bestbuy.com,www.bestbuy.com,target.com,www.target.com,croma.com,www.croma.com,reliancedigital.in,www.reliancedigital.in,google.com,www.google.com,wikipedia.org,www.wikipedia.org,en.wikipedia.org
       - key: POSTGRES_HOST
         fromDatabase:
           name: browser-agent-db
