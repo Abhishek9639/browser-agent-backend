@@ -44,8 +44,22 @@ services:
       # this deployment does not even run). Real sites are added deliberately
       # here, knowing most retailers' ToS bar bots and some block automation
       # outright regardless of this list (spec section 10: no CAPTCHA bypass).
+      # Each entry also covers its subdomains (amazon.in allows www.amazon.in).
+      # bookmyshow.com is the presentation demo; duckduckgo.com and bing.com are
+      # the search engines the planner opens for general lookups.
       - key: AGENT_ALLOWED_DOMAINS
-        value: localhost,127.0.0.1,amazon.in,amazon.com,flipkart.com,ebay.com,walmart.com,bestbuy.com,target.com,croma.com,reliancedigital.in,google.com,wikipedia.org
+        value: localhost,127.0.0.1,amazon.in,amazon.com,flipkart.com,ebay.com,walmart.com,bestbuy.com,target.com,croma.com,reliancedigital.in,google.com,wikipedia.org,bookmyshow.com,duckduckgo.com,bing.com
+      # Render's proxy (and Vercel's, for REST calls) is the socket peer of
+      # every request, so without this every user shares one rate-limit bucket:
+      # five logins a minute for the whole site.
+      - key: RATE_LIMIT_TRUST_FORWARDED_FOR
+        value: "true"
+      # 512 MB holds one Chromium. A second task's browser on top of it is how
+      # the free instance runs out of memory.
+      - key: AGENT_MAX_CONCURRENT_TASKS
+        value: "1"
+      - key: AGENT_MAX_CONCURRENT_TASKS_PER_USER
+        value: "1"
       - key: POSTGRES_HOST
         fromDatabase:
           name: browser-agent-db

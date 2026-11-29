@@ -4,6 +4,11 @@ All notable changes to the backend. Format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Allow-list entries cover their subdomains - 2026-11-29
+
+- Fix an allow-list of site names refusing every real page on those sites. Matching was on the exact hostname, so `amazon.in` allowed `amazon.in` but not `www.amazon.in`, where it redirects, and `render.yaml`'s list (`amazon.in,flipkart.com,google.com,wikipedia.org,...`) would have refused `www.amazon.in`, `www.flipkart.com`, `www.google.com` and `en.wikipedia.org` alike. An entry now also covers its subdomains. Only whole labels count, so `evilamazon.in` and `amazon.in.evil.test` still do not match, and an IP address is never split into labels.
+- `render.yaml`: add `bookmyshow.com` (the presentation demo) and `duckduckgo.com` and `bing.com` (the planner's search engines) to the allow-list; set `RATE_LIMIT_TRUST_FORWARDED_FOR=true`, since behind Render's proxy every user otherwise shares one rate-limit bucket; and run one task at a time, since 512 MB holds one Chromium.
+
 ### A replayed step shows what the live one did - 2026-11-29
 
 - A step replayed from the database (a reconnect, or a run opened again from history) now carries the agent's reasoning, its confidence, whether it used vision, the page it left behind and the viewport its bbox was measured in. Before, a replayed step had a screenshot but no reasoning, no URL and no viewport, and without the viewport the client could not place the outline box, so a run reopened later showed screenshots with nothing marked on them.

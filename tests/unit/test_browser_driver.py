@@ -277,10 +277,40 @@ async def test_an_action_outside_the_allow_list_never_reaches_the_browser(
         ("http://LOCALHOST:8200/x", ("localhost",), True),
         ("http://localhost/x", (), False),
         ("not-a-url", ("localhost",), False),
+        # A site name covers its subdomains: amazon.in redirects to www.amazon.in,
+        # and a list of site names used to refuse every real page on them.
+        ("https://www.amazon.in/s?k=x", ("amazon.in",), True),
+        ("https://en.m.wikipedia.org/wiki/X", ("wikipedia.org",), True),
+        ("https://in.bookmyshow.com/", ("bookmyshow.com",), True),
+        ("https://www.amazon.in:8443/", ("amazon.in:8443",), True),
+        ("https://www.amazon.in/", ("amazon.in:8443",), False),
+        # Only whole labels: lookalikes and the parent of a named subdomain stay out.
+        ("https://evilamazon.in/", ("amazon.in",), False),
+        ("https://amazon.in.evil.test/", ("amazon.in",), False),
+        ("https://amazon.in/", ("www.amazon.in",), False),
+        # An address is not split into labels.
+        ("http://10.0.0.1/", ("0.1",), False),
     ],
 )
 def test_host_matching(url: str, allowed: tuple[str, ...], expected: bool) -> None:
     assert host_is_allowed(url, allowed) is expected
+
+
+async def test_a_subdomain_of_an_allowed_name_is_opened(
+    driver: PlaywrightDriver, html_server: str
+) -> None:
+    """The real navigation path, not just the matcher.
+
+    Chromium resolves any ``*.localhost`` name to this machine, so a page on
+    ``app.localhost`` is a subdomain the fixture server can answer for.
+    """
+    driver._config = replace(driver._config, allowed_domains=("localhost",))
+    url = html_server.replace("127.0.0.1", "app.localhost") + "/simple_form.html"
+
+    result = await driver.execute(NavigateAction(url=url))
+
+    assert result.ok, result.error_message
+    assert "app.localhost" in driver.page.url
 
 
 async def test_navigating_outside_the_sandbox_is_refused(driver: PlaywrightDriver) -> None:

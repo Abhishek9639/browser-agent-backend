@@ -172,7 +172,7 @@ lists the settings with comments. The ones that matter:
 | `AGENT_MAX_TASK_SECONDS` | `300` | Time budget per task |
 | `AGENT_MAX_RETRIES_PER_STEP` | `3` | Recovery ladder budget |
 | `AGENT_MAX_CONCURRENT_TASKS` | `3` | Global semaphore; `_PER_USER` defaults to 2 |
-| `AGENT_ALLOWED_DOMAINS` | `localhost`, `127.0.0.1` | **The sandbox.** The agent cannot navigate anywhere else. `*` allows any site, for local use only |
+| `AGENT_ALLOWED_DOMAINS` | `localhost`, `127.0.0.1` | **The sandbox.** The agent cannot navigate anywhere else. An entry covers its subdomains (`amazon.in` allows `www.amazon.in`); `*` allows any site, for local use only |
 | `AGENT_HEADLESS` | `true` | Set false to watch it work |
 | `AGENT_LOAD_POPUP_GRACE_MS` | `2000` | How long a freshly loaded page gets to show a popup before it is read. `0` turns it off |
 | `AGENT_APPROVAL_TIMEOUT_SECONDS` | `600` | After this an approval expires and the task times out |
