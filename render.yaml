@@ -1,0 +1,72 @@
+# Render Blueprint for the backend API + its Postgres database.
+#
+# The frontend is deployed separately to Vercel (Next.js, not Docker/long-
+# running, so it does not belong in this Blueprint). See deploy/render/README.md.
+#
+# One thing this file cannot set: APP_ENV=prod makes LLM_PROVIDER=mock a fatal
+# startup error on purpose (app/agent/llm/factory.py) — a mock LLM in prod
+# would accept tasks and report success while making no real decisions. Set
+# LLM_PROVIDER and the matching *_API_KEY in the Render dashboard before the
+# service will boot.
+
+databases:
+  - name: browser-agent-db
+    plan: free
+    databaseName: agent_core
+    user: agent_core
+
+services:
+  - type: web
+    name: browser-agent-backend
+    runtime: docker
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: LOG_LEVEL
+        value: INFO
+      # Update to the deployed Vercel URL once the frontend exists (spec
+      # section 10: restrict CORS to the frontend origin).
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+      - key: AGENT_HEADLESS
+        value: "true"
+      - key: BILLING_ENABLED
+        value: "false"
+      - key: STORAGE_BACKEND
+        value: local
+      - key: POSTGRES_HOST
+        fromDatabase:
+          name: browser-agent-db
+          property: host
+      - key: POSTGRES_PORT
+        fromDatabase:
+          name: browser-agent-db
+          property: port
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: browser-agent-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: browser-agent-db
+          property: password
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: browser-agent-db
+          property: database
+      # Required: mock is refused when APP_ENV=prod. Set to
+      # anthropic | openai | gemini | groq in the dashboard.
+      - key: LLM_PROVIDER
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
