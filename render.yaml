@@ -32,16 +32,20 @@ services:
         value: prod
       - key: LOG_LEVEL
         value: INFO
-      # Update to the deployed Vercel URL once the frontend exists (spec
-      # section 10: restrict CORS to the frontend origin).
       - key: CORS_ORIGINS
-        value: http://localhost:3000
+        value: https://browser-automation-agent-self.vercel.app
       - key: AGENT_HEADLESS
         value: "true"
       - key: BILLING_ENABLED
         value: "false"
       - key: STORAGE_BACKEND
         value: local
+      # Spec section 4.13's default is demo-only (localhost + SkyFare, which
+      # this deployment does not even run). Real sites are added deliberately
+      # here, knowing most retailers' ToS bar bots and some block automation
+      # outright regardless of this list (spec section 10: no CAPTCHA bypass).
+      - key: AGENT_ALLOWED_DOMAINS
+        value: localhost,127.0.0.1,amazon.in,amazon.com,flipkart.com,ebay.com,walmart.com,bestbuy.com,target.com,croma.com,reliancedigital.in,google.com,wikipedia.org
       - key: POSTGRES_HOST
         fromDatabase:
           name: browser-agent-db
