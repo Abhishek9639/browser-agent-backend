@@ -21,7 +21,7 @@ services:
     runtime: docker
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     healthCheckPath: /api/v1/health
     envVars:
       - key: APP_ENV
