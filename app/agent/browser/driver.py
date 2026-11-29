@@ -13,6 +13,7 @@ together:
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import re
 import time
@@ -186,6 +187,13 @@ def host_is_allowed(url: str, allowed: tuple[str, ...]) -> bool:
     matches only that port. Comparison is on the parsed hostname, never on a
     substring of the URL: ``evil-localhost.test`` must not pass because the
     string contains ``localhost``.
+
+    An entry also covers the subdomains of the name it gives: ``amazon.in``
+    allows ``www.amazon.in``, which is where ``amazon.in`` itself redirects.
+    Before this, a list of site names (``amazon.in,flipkart.com``) refused
+    every real page on those sites. Only whole labels count, so
+    ``evilamazon.in`` and ``amazon.in.evil.test`` still do not match, and an
+    address is never split into labels.
     """
     if not allowed:
         return False
@@ -206,13 +214,31 @@ def host_is_allowed(url: str, allowed: tuple[str, ...]) -> bool:
     if "*" in allowed:
         return True
 
-    candidates = {hostname}
     effective_port = port or (443 if parts.scheme.lower() == "https" else 80)
-    candidates.add(f"{hostname}:{effective_port}")
+    candidates: set[str] = set()
+    for name in _names_covering(hostname):
+        candidates.add(name)
+        candidates.add(f"{name}:{effective_port}")
     # IPv6 addresses with a port use bracket notation in the allow-list.
     if ":" in hostname:
         candidates.add(f"[{hostname}]:{effective_port}")
     return any(entry.strip().lower() in candidates for entry in allowed)
+
+
+def _names_covering(hostname: str) -> list[str]:
+    """The hostname and every parent domain an allow-list entry may name.
+
+    ``www.amazon.in`` gives ``www.amazon.in``, ``amazon.in`` and ``in``, and
+    ``app.localhost`` gives ``localhost`` too. What is allowed is still decided
+    by the entries: nobody lists ``in``. An IP address gives only itself: its
+    dotted parts are not domains.
+    """
+    try:
+        ipaddress.ip_address(hostname)
+    except ValueError:
+        labels = hostname.split(".")
+        return [".".join(labels[start:]) for start in range(len(labels))]
+    return [hostname]
 
 
 INDICATOR_ID = "__baa_indicator__"

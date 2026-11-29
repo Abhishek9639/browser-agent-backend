@@ -4,6 +4,11 @@ All notable changes to the backend. Format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Allow-list entries cover their subdomains - 2026-11-29
+
+- Fix an allow-list of site names refusing every real page on those sites. Matching was on the exact hostname, so `amazon.in` allowed `amazon.in` but not `www.amazon.in`, where it redirects, and `render.yaml`'s list (`amazon.in,flipkart.com,google.com,wikipedia.org,...`) would have refused `www.amazon.in`, `www.flipkart.com`, `www.google.com` and `en.wikipedia.org` alike. An entry now also covers its subdomains. Only whole labels count, so `evilamazon.in` and `amazon.in.evil.test` still do not match, and an IP address is never split into labels.
+- `render.yaml`: add `bookmyshow.com` (the presentation demo) and `duckduckgo.com` and `bing.com` (the planner's search engines) to the allow-list; set `RATE_LIMIT_TRUST_FORWARDED_FOR=true`, since behind Render's proxy every user otherwise shares one rate-limit bucket; and run one task at a time, since 512 MB holds one Chromium.
+
 ### A viewer leaving mid-run is not an error - 2026-11-29
 
 - Fix the live stream logging "Exception in ASGI application" every time a viewer closed the tab or lost the network during a run. The handler's last act closes the socket; with the client already gone, that close raises `WebSocketDisconnect`, and only `RuntimeError` was suppressed, so the exception escaped the endpoint. In production that is one error per departing viewer, burying real ones.
