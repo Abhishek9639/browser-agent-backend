@@ -739,6 +739,59 @@ async def test_enter_that_moved_the_page_counts_when_the_search_box_is_gone() ->
     assert verdict.actual["check"] == Check.URL_CHANGED.value
 
 
+@pytest.mark.parametrize(
+    ("outcome", "value"),
+    [
+        ("value_equals", "Delhi"),
+        ("element_visible", "Delhi results"),
+        ("text_present", "Flights to Delhi"),
+    ],
+)
+async def test_enter_that_opened_another_page_counts_whatever_was_declared(
+    outcome: str, value: str
+) -> None:
+    """A Wikipedia search judged by value_equals failed on the article it opened."""
+    verdict = await verify(
+        _typing(outcome, value, press_enter=True),
+        page(element(0, name="Search Wikipedia", value=""), url="https://www.wikipedia.org/"),
+        page(url="https://en.wikipedia.org/wiki/Delhi"),
+    )
+
+    assert verdict.ok is True
+    assert verdict.actual["check"] == Check.URL_CHANGED.value
+
+
+async def test_text_that_went_in_still_counts_when_enter_left_the_page_where_it_was() -> None:
+    verdict = await verify(
+        _typing("text_present", "Flights to Delhi", press_enter=True),
+        page(element(0, name="Where to?", value="")),
+        page(element(0, name="Where to?", value="Delhi")),
+    )
+
+    assert verdict.ok is True
+    assert verdict.actual["check"] == Check.VALUE_EQUALS.value
+
+
+async def test_a_declared_value_that_did_not_go_in_fails_when_enter_moved_nothing() -> None:
+    verdict = await verify(
+        _typing("value_equals", "Delhi", press_enter=True),
+        page(element(0, name="Where to?", value="")),
+        page(element(0, name="Where to?", value="")),
+    )
+
+    assert verdict.ok is False
+
+
+async def test_without_enter_a_page_that_moved_does_not_vouch_for_the_typing() -> None:
+    verdict = await verify(
+        _typing("value_equals", "Delhi"),
+        page(element(0, name="Where to?", value="")),
+        page(url="https://skyfare.test/explore"),
+    )
+
+    assert verdict.ok is False
+
+
 async def test_text_typed_into_the_popup_a_combobox_opened_counts() -> None:
     """The targeted field stays empty; the popup's own input holds the text."""
     before = page(element(0, name="Where to?", value="", css_path="#to"))
