@@ -110,6 +110,30 @@ async def test_a_page_that_never_settles_gives_up_after_a_few_reads(
     assert len(calls) == PERCEIVE_ATTEMPTS
 
 
+async def test_every_read_is_given_the_configured_time(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    """A small server needs longer than the old fixed 5 s to read a big page."""
+    timeouts: list[object] = []
+
+    async def fake_perceive(page: object, session: object, **kwargs: Any) -> PageState:
+        timeouts.append(kwargs.get("timeout_ms"))
+        if len(timeouts) == 1:
+            raise TimeoutError
+        return STATE
+
+    monkeypatch.setattr(agent_browser, "perceive", fake_perceive)
+    monkeypatch.setattr(agent_browser, "RETRY_PAUSE_S", 0.0)
+    slow_server = settings.model_copy(update={"AGENT_PERCEIVE_TIMEOUT_MS": 20_000})
+
+    assert await browser(slow_server, FakeDriver()).perceive() is STATE
+    assert timeouts == [20_000, 20_000]
+
+
+def test_a_read_gets_fifteen_seconds_unless_told_otherwise() -> None:
+    assert Settings.model_fields["AGENT_PERCEIVE_TIMEOUT_MS"].default == 15_000
+
+
 async def test_a_closed_window_is_not_retried(
     monkeypatch: pytest.MonkeyPatch, settings: Settings
 ) -> None:

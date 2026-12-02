@@ -2325,7 +2325,8 @@ async def test_a_page_that_cannot_be_read_is_reported_plainly(settings: Settings
 
     assert outcome.status is TaskStatus.EXECUTION_FAILED
     assert outcome.failure_reason == (
-        "The page kept changing and could not be read. Try the task again."
+        "The page could not be read: it kept changing or was too slow to answer. "
+        "Try the task again."
     )
 
 
