@@ -406,6 +406,31 @@ async def test_a_failed_action_still_records_urls(
     assert not result.url_changed
 
 
+async def test_enter_that_opened_a_slow_page_is_not_a_failure(
+    driver: PlaywrightDriver, html_server: str
+) -> None:
+    """On a server with a tenth of a CPU, the next page commits after the action timeout.
+
+    The search had already done its job; reporting it as failed sent recovery
+    to retype it into the page it had opened.
+    """
+    import asyncio
+
+    from playwright.async_api import Route
+
+    async def slow(route: Route) -> None:
+        await asyncio.sleep(4)  # longer than the 3 s action timeout in these tests
+        await route.continue_()
+
+    await goto(driver, html_server, "search_submit.html")
+    await driver.page.route("**/detail.html*", slow)
+
+    result = await driver.execute(TypeAction(selector="#q", value="Delhi", press_enter=True))
+
+    assert result.ok, result.error_message
+    assert "detail.html?q=Delhi" in result.url_after
+
+
 async def test_error_messages_are_trimmed(driver: PlaywrightDriver, html_server: str) -> None:
     """Playwright dumps page snippets; spec section 10 forbids storing those."""
     await goto(driver, html_server, "buttons.html")
@@ -671,8 +696,21 @@ def test_a_full_screen_visible_launch_asks_for_a_maximised_window() -> None:
     from app.agent.browser.driver import launch_args
 
     assert launch_args(True, False) == ["--start-maximized"]
-    assert launch_args(True, True) == []  # headless has no window to maximise
-    assert launch_args(False, True) == []
+    # Headless has no window to maximise or size.
+    for fullscreen in (True, False):
+        args = launch_args(fullscreen, True)
+        assert not any(a.startswith(("--start-", "--window-")) for a in args)
+
+
+def test_a_headless_server_browser_is_launched_to_fit_in_little_memory() -> None:
+    """Render's free plan gives the whole service 512 MB; a big page used to stall there."""
+    from app.agent.browser.driver import SERVER_ARGS, launch_args
+
+    args = launch_args(False, True)
+    assert args == list(SERVER_ARGS)
+    assert "--renderer-process-limit=1" in args
+    # A visible browser on someone's own computer keeps its defaults.
+    assert not set(SERVER_ARGS) & set(launch_args(False, False))
 
 
 def test_a_visible_window_opens_big_enough_for_the_page() -> None:

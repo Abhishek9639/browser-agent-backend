@@ -75,9 +75,13 @@ RUN chmod +x /usr/local/bin/entrypoint.sh \
 # the host, and a browser running as root is a sandbox with the door open.
 USER pwuser
 
+# NODE_OPTIONS reaches only Playwright's own Node driver, the one Node process
+# in this image. Left alone it grew to 150 MB on a 512 MB free instance, and
+# the page's tab was what the kernel killed to make room.
 ENV STORAGE_DIR=/app/storage \
     JWT_PRIVATE_KEY_PATH=/app/keys/jwt_private.pem \
-    JWT_PUBLIC_KEY_PATH=/app/keys/jwt_public.pem
+    JWT_PUBLIC_KEY_PATH=/app/keys/jwt_public.pem \
+    NODE_OPTIONS=--max-old-space-size=96
 
 VOLUME ["/app/storage"]
 EXPOSE 8000
