@@ -229,7 +229,16 @@ class DeterministicVerifier:
             check = Check.URL_CHANGED
 
         outcome = _by_check(check, expectation.value, decision, before, after)
-        if decision.action is ActionType.TYPE and check in _FORECASTS and not outcome.ok:
+        # Enter on a search box takes the page somewhere else, where the box,
+        # the typed text and whatever the planner expected to see next may all
+        # be gone. Whatever was declared, that move is what typing with Enter
+        # does: a Wikipedia search judged by its own value_equals failed on the
+        # article it had just opened, and recovery then retyped it to death.
+        if (
+            decision.action is ActionType.TYPE
+            and not outcome.ok
+            and (check in _FORECASTS or decision.press_enter)
+        ):
             return _typed(decision, before, after, forecast=outcome)
         return outcome
 

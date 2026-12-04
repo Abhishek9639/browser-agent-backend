@@ -146,10 +146,12 @@ _SAFE_REASONS: Final[tuple[tuple[type[BaseException], str], ...]] = (
     # Playwright's own timeout and asyncio's land here, since neither is a bug.
     (PlaywrightTimeoutError, "The page took too long to respond. Try the task again."),
     (TimeoutError, "Something took too long to respond. Try the task again."),
-    # The page was still changing after every read perception made of it.
+    # Every read perception made of the page failed: it was still changing,
+    # or too slow to answer in time (a big page on a small server).
     (
         PageNotReadyError,
-        "The page kept changing and could not be read. Try the task again.",
+        "The page could not be read: it kept changing or was too slow to answer. "
+        "Try the task again.",
     ),
     # These three are ordinary weather rather than a bug in the task, and a
     # user who is told "internal error" has no idea whether to try again.

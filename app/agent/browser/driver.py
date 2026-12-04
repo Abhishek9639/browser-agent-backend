@@ -257,6 +257,9 @@ _CHALLENGE = re.compile(
 NEW_TAB_WAIT_S = 3.0
 NEW_TAB_PEEK_S = 0.4
 NEW_TAB_LOAD_MS = 8_000
+# How much longer a click or Enter that raised gets for the navigation it
+# started to commit, before it is counted as a failure.
+MOVE_GRACE_MS = 5_000
 OBSTRUCTION_SETTLE_S = 0.4
 # Things ``fill`` can type into. Checkboxes, radios and buttons are inputs too,
 # but typing into them is never what anybody meant. ARIA roles are left out on
@@ -352,6 +355,28 @@ def indicator_script(mode: str) -> str:
 # top of the page. Measured: a 1280x800 window holds a 1280x713 page.
 WINDOW_FRAME_HEIGHT: Final = 87
 
+# A headless browser is a server's browser, and a server is short of memory:
+# Render's free plan gives the whole service, Python included, 512 MB. Opening
+# a long Wikipedia article there pushed the container to its limit thousands
+# of times, the page stalled for two minutes and then its tab was killed. These
+# keep Chromium to one renderer, no GPU process and a smaller script heap, and
+# leave pictures unloaded: decoded images were what a long article filled the
+# memory with. The agent reads text and controls, so it loses nothing it uses;
+# screenshots show empty boxes where the photos were.
+SERVER_ARGS: Final = (
+    "--renderer-process-limit=1",
+    # Playwright already runs Chromium without its sandbox, which is what lets
+    # it skip the two zygote processes that only exist to start sandboxed tabs.
+    "--no-zygote",
+    "--disable-gpu",
+    "--disable-software-rasterizer",
+    "--js-flags=--max-old-space-size=192",
+    # Chromium keeps only the last --blink-settings, and Playwright passes its
+    # own for headless (a mouse, not a touchscreen), so this repeats those.
+    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,"
+    "primaryPointerType=4,availablePointerTypes=4,imagesEnabled=false",
+)
+
 
 def launch_args(
     fullscreen: bool, headless: bool, *, page_size: tuple[int, int] = (1280, 800)
@@ -359,10 +384,11 @@ def launch_args(
     """Chromium flags for a visible window: maximised, or sized to hold the page.
 
     A visible page follows its window (see ``fills_window``), so the window's
-    starting size is the page's starting size. Headless has no window.
+    starting size is the page's starting size. Headless has no window, and
+    runs on a server, so it gets the memory-saving flags instead.
     """
     if headless:
-        return []
+        return list(SERVER_ARGS)
     if fullscreen:
         return ["--start-maximized"]
     width, height = page_size
@@ -641,8 +667,12 @@ class PlaywrightDriver:
             code = ActionErrorCode.TAB_LIMIT_REACHED
             return self._failure(action, started, url_before, code, exc)
         except PlaywrightTimeoutError as exc:
+            if await self._moved_on(action, url_before):
+                return self._done_after_move(action, started, url_before, exc)
             return self._failure(action, started, url_before, ActionErrorCode.TIMEOUT, exc)
         except PlaywrightError as exc:
+            if await self._moved_on(action, url_before):
+                return self._done_after_move(action, started, url_before, exc)
             return self._failure(action, started, url_before, self._classify(exc), exc)
 
         return ActionResult(
@@ -1256,6 +1286,44 @@ class PlaywrightDriver:
         ):
             return ActionErrorCode.NAVIGATION_FAILED
         return ActionErrorCode.UNKNOWN
+
+    async def _moved_on(self, action: BaseModel, url_before: str) -> bool:
+        """Did an action that raised send the page to another address first?
+
+        Enter in a search box and a click on a link start a navigation, and
+        Playwright waits for it before the action returns. On a slow server
+        (Render's free plan has a tenth of a CPU) that wait outlasted the
+        action timeout, so a search that had already opened its result came
+        back as a failure, and recovery retyped it into the new page until the
+        task gave up. The navigation is given a little longer to commit here;
+        if the page is somewhere new, the action did its job.
+        """
+        submits = isinstance(action, ClickAction) or (
+            isinstance(action, TypeAction) and action.press_enter
+        )
+        if not submits or not url_before:
+            return False
+        with contextlib.suppress(PlaywrightError, RuntimeError, BrowserClosedError):
+            await self.page.wait_for_url(
+                lambda url: url != url_before, wait_until="commit", timeout=MOVE_GRACE_MS
+            )
+        current = self._current_url()
+        return bool(current) and current != url_before
+
+    def _done_after_move(
+        self, action: BaseModel, started: float, url_before: str, exc: Exception
+    ) -> ActionResult:
+        logger.info(
+            "action_error_after_navigation",
+            action=str(getattr(action, "action", "unknown")),
+            error_type=type(exc).__name__,
+        )
+        return ActionResult(
+            ok=True,
+            duration_ms=self._elapsed_ms(started),
+            url_before=url_before,
+            url_after=self._current_url(),
+        )
 
     def _failure(
         self,

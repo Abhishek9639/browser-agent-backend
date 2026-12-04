@@ -254,6 +254,11 @@ class Settings(BaseSettings):
     # for verification, and how long to wait for that before reading anyway.
     AGENT_SETTLE_QUIET_MS: int = 300
     AGENT_SETTLE_TIMEOUT_MS: int = 3000
+    # How long one read of the page may take before it counts as not ready.
+    # A laptop reads Amazon's results in well under a second. Render's free
+    # plan has a tenth of a CPU, took longer than the old fixed 5 s, and every
+    # task on a big page ended with "the page kept changing".
+    AGENT_PERCEIVE_TIMEOUT_MS: int = Field(default=15_000, ge=1_000)
     # How old a freshly loaded page must be before the agent trusts that no
     # popup is coming. Sites put city pickers and consent prompts up on a timer
     # after the page has gone quiet, which settling alone reads straight past.

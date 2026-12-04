@@ -41,7 +41,7 @@ from app.db.session import Database
 from app.domain.enums import TaskStatus
 from app.domain.state_machine import transition
 from app.services.approvals import ApprovalRegistry, expire_pending
-from app.services.events import EventBus, InMemoryEventBus
+from app.services.events import EventBus, FinalEvent, InMemoryEventBus, StatusEvent
 from app.services.storage import LocalFileStorage, ScreenshotStorage
 
 __all__ = ["TaskRunner", "interrupted_reason", "shutdown_reason"]
@@ -500,10 +500,28 @@ class TaskRunner:
         try:
             async with self._open_unit_of_work() as uow:
                 task = await uow.tasks.get_or_404(task_id)
-                if TaskStatus(task.status).is_terminal:
+                previous = TaskStatus(task.status)
+                if previous.is_terminal:
                     return
                 transition(task, status)
                 task.failure_reason = reason
                 task.finished_at = datetime.now(UTC)
         except Exception:
             logger.exception("task_force_terminal_failed", task_id=str(task_id))
+            return
+
+        # Someone watching the run live reads the bus, not the row. A run that
+        # died before the orchestrator could settle it (a start page that took
+        # the browser down with it) otherwise leaves them on "Submitted" for
+        # good, with the failure only visible after a reload.
+        try:
+            await self._events.publish(
+                task_id,
+                StatusEvent(task_id=task_id, status=status, previous_status=previous),
+            )
+            await self._events.publish(
+                task_id,
+                FinalEvent(task_id=task_id, status=status, failure_reason=reason),
+            )
+        except Exception:
+            logger.exception("task_force_terminal_publish_failed", task_id=str(task_id))

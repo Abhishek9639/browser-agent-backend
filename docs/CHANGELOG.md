@@ -4,6 +4,16 @@ All notable changes to the backend. Format follows [Keep a Changelog](https://ke
 
 ## [Unreleased]
 
+### Runs that hold up on a small server - 2026-12-02
+
+- Fix typing into a search box and pressing Enter being marked "Could not type" on a slow server. Playwright's `press("Enter")` waits for the navigation it started, and on Render's free instance that wait ran out even though the results page had opened. A click or an Enter that times out or errors is now checked against the URL for up to 5 seconds (`MOVE_GRACE_MS`), and if the page moved on the action counts as done.
+- Fix the verifier failing a typed value when Enter took the page somewhere else. The text field is gone from the new page, so `value_equals`, `element_visible` and `text_present` could never pass. A TYPE with Enter now falls back to the typing check, which accepts a URL that changed. Without Enter, a page that moved still does not vouch for the typing.
+- Fix "The page took too long" on big pages. Reading the page was capped at 5 seconds; it is now `AGENT_PERCEIVE_TIMEOUT_MS` (15 seconds by default), passed to every read.
+- Cut what a headless browser needs so a 512 MB instance stops killing the page's tab on most sites. It now starts with one renderer, no zygote, no GPU, a 192 MB JavaScript heap and images off (`SERVER_ARGS`), and the image caps the Playwright Node driver at 96 MB (`NODE_OPTIONS`). In a container held to 512 MB and half a CPU, the Wikipedia tasks that failed before now finish. Amazon's home page can still go over the limit there, so heavy shopping sites want a bigger instance. Screenshots taken on the server show pages without their images. A visible browser is unchanged.
+- Fix a live viewer staying on "Submitted" when a run died before it could start, for example when the start page crashed the browser. The runner wrote the failure to the database but told nobody watching; it now publishes the status and final events as well.
+- The message for a page that could not be read now says it kept changing or was too slow, and suggests trying again.
+- Add regressions for each, with a fixture whose search form opens a slow results page.
+
 ### Allow-list entries cover their subdomains - 2026-11-29
 
 - Fix an allow-list of site names refusing every real page on those sites. Matching was on the exact hostname, so `amazon.in` allowed `amazon.in` but not `www.amazon.in`, where it redirects, and `render.yaml`'s list (`amazon.in,flipkart.com,google.com,wikipedia.org,...`) would have refused `www.amazon.in`, `www.flipkart.com`, `www.google.com` and `en.wikipedia.org` alike. An entry now also covers its subdomains. Only whole labels count, so `evilamazon.in` and `amazon.in.evil.test` still do not match, and an IP address is never split into labels.

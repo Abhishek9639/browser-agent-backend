@@ -17,6 +17,7 @@ import pytest
 from app.agent.orchestrator import RunOutcome
 from app.core.config import Settings
 from app.domain.enums import TaskStatus
+from app.services.events import FinalEvent, StatusEvent
 from app.services.task_runner import TaskRunner, interrupted_reason, shutdown_reason
 
 
@@ -371,6 +372,39 @@ async def test_a_driver_that_will_not_launch_fails_the_task(rig: Rig) -> None:
     # EXECUTION_FAILED. Without that edge it would sit live forever.
     assert rig.store.tasks[task_id].status is TaskStatus.EXECUTION_FAILED
     assert rig.store.tasks[task_id].failure_reason == "The task could not be started."
+
+
+async def test_someone_watching_live_hears_that_the_run_never_started(rig: Rig) -> None:
+    class CrashingDriver(FakeDriver):
+        async def launch(self) -> None:
+            raise RuntimeError("Target crashed")
+
+    rig.runner._driver_factory = CrashingDriver  # type: ignore[attr-defined]
+    task_id = rig.store.add().id
+
+    async with rig.runner.events.subscribe(task_id) as watching:
+        rig.runner.submit(task_id)
+        await finish(rig)
+        status = await asyncio.wait_for(anext(watching), timeout=1)
+        final = await asyncio.wait_for(anext(watching), timeout=1)
+
+    # Without these the live view sat on "Submitted" until someone reloaded.
+    assert isinstance(status, StatusEvent)
+    assert status.status is TaskStatus.EXECUTION_FAILED
+    assert status.previous_status is TaskStatus.SUBMITTED
+    assert isinstance(final, FinalEvent)
+    assert final.status is TaskStatus.EXECUTION_FAILED
+    assert final.failure_reason == "The task could not be started."
+
+
+async def test_a_run_that_already_finished_is_not_announced_again(rig: Rig) -> None:
+    done = rig.store.add(status=TaskStatus.COMPLETED)
+
+    async with rig.runner.events.subscribe(done.id) as watching:
+        await rig.runner._force_terminal(done.id, TaskStatus.CANCELLED, shutdown_reason)
+        assert watching.pending == 0
+
+    assert done.status is TaskStatus.COMPLETED
 
 
 async def test_user_limit_leaves_capacity_for_other_users(rig: Rig) -> None:

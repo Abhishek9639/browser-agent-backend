@@ -47,6 +47,7 @@ class DriverBrowser:
         self._quiet_ms = settings.AGENT_SETTLE_QUIET_MS
         self._settle_timeout_ms = settings.AGENT_SETTLE_TIMEOUT_MS
         self._popup_grace_ms = settings.AGENT_LOAD_POPUP_GRACE_MS
+        self._read_timeout_ms = settings.AGENT_PERCEIVE_TIMEOUT_MS
 
     async def perceive(self) -> PageState:
         # Every read the planner acts on comes through here: the first one after
@@ -93,6 +94,7 @@ class DriverBrowser:
                     self._driver.page,
                     self._driver,
                     token_budget=self._token_budget,
+                    timeout_ms=self._read_timeout_ms,
                 )
             except _NOT_READY as exc:
                 logger.info("perceive_retry", attempt=attempt, error_type=type(exc).__name__)
@@ -102,6 +104,7 @@ class DriverBrowser:
             self._driver.page,
             self._driver,
             token_budget=self._token_budget,
+            timeout_ms=self._read_timeout_ms,
         )
 
     async def _wait_for_page(self, attempt: int) -> None:

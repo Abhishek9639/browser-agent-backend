@@ -5,7 +5,12 @@ from typing import Protocol
 from playwright.async_api import Error as PlaywrightError
 
 from app.agent.browser.scroller import METRICS_JS
-from app.agent.perception.dom_extractor import PageNotReadyError, extract, modal_scope_source
+from app.agent.perception.dom_extractor import (
+    DEFAULT_TIMEOUT_MS,
+    PageNotReadyError,
+    extract,
+    modal_scope_source,
+)
 from app.agent.perception.state import PageState, ScrollState, compute_dom_hash
 from app.agent.perception.summarizer import SUMMARY_TOKEN_BUDGET, build_header, build_summary
 from app.core.logging import get_logger
@@ -65,13 +70,14 @@ async def perceive(
     session: TabSource | None = None,
     *,
     token_budget: int = SUMMARY_TOKEN_BUDGET,
+    timeout_ms: int = DEFAULT_TIMEOUT_MS,
 ) -> PageState:
     """Read the page and build the state the planner will see.
 
     The ordering matters: elements are collected first, because collecting
     stamps the DOM, and everything afterwards refers to those indices.
     """
-    elements = await extract(page)  # type: ignore[arg-type]
+    elements = await extract(page, timeout_ms=timeout_ms)  # type: ignore[arg-type]
     try:
         metrics = await page.evaluate(_METRICS)  # type: ignore[attr-defined]
     except PlaywrightError as exc:
